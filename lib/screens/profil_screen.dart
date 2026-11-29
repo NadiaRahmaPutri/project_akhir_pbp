@@ -16,7 +16,7 @@ class _ProfilScreenState extends State<ProfilScreen> {
   late Future<Map<String, dynamic>?> _profil = SupabaseService.fetchProfil();
 
   void _muat() {
-    setState(() => _profil = SupabaseService.fetchProfil());
+    setState(() { _profil = SupabaseService.fetchProfil(); });
   }
 
   void _pesan(String teks) {

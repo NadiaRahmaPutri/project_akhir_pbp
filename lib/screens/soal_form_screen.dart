@@ -1,20 +1,29 @@
 import 'package:flutter/material.dart';
 import '../models/soal.dart';
 import '../services/kelola_service.dart';
+import '../utils/bobot.dart';
 
 /// Form tambah soal (soal == null) atau ubah soal untuk sebuah kuis.
-/// Empat pilihan, tiap pilihan punya bobot. Tidak ada jawaban salah:
-/// nilai mahasiswa dihitung dari bobot pilihan yang dipilih.
+///
+/// Dua cara mengisi bobot:
+///  - Otomatis: dosen memilih jawaban terbaik. Jawaban itu bernilai penuh dan
+///    pilihan lain mendapat persentase tetap (bawaan 20%).
+///  - Manual: dosen mengisi bobot tiap pilihan sendiri (1 sampai 100).
+/// Tidak ada pilihan yang bernilai 0; hanya soal yang tidak dijawab bernilai 0.
 class SoalFormScreen extends StatefulWidget {
   final int kelasId;
   final int kuisId;
   final Soal? soal;
+
+  /// Jumlah soal lain di kuis ini, untuk contoh perhitungan nilai.
+  final int jumlahSoalLain;
 
   const SoalFormScreen({
     super.key,
     required this.kelasId,
     required this.kuisId,
     this.soal,
+    this.jumlahSoalLain = 0,
   });
 
   @override
@@ -34,14 +43,31 @@ class _SoalFormScreenState extends State<SoalFormScreen> {
   });
   late final List<TextEditingController> _bobotC = List.generate(4, (i) {
     final s = widget.soal;
-    final nilai = (s != null && i < s.bobot.length) ? s.bobot[i] : 0;
+    final nilai = (s != null && i < s.bobot.length) ? s.bobot[i] : 1;
     return TextEditingController(text: '$nilai');
   });
+  late final TextEditingController _persenC =
+      TextEditingController(text: '$persenBawaan');
   late final TextEditingController _waktuC =
       TextEditingController(text: '${widget.soal?.waktuDetik ?? 30}');
+
+  bool _otomatis = true;
+  int _terbaik = 0;
   bool _menyimpan = false;
 
   bool get _edit => widget.soal != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final s = widget.soal;
+    if (s != null) {
+      final persen = persenLainOtomatis(s.bobot);
+      _otomatis = persen != null;
+      _terbaik = s.jawabanBenar.clamp(0, 3).toInt();
+      if (persen != null) _persenC.text = '$persen';
+    }
+  }
 
   @override
   void dispose() {
@@ -52,6 +78,7 @@ class _SoalFormScreenState extends State<SoalFormScreen> {
     for (final c in _bobotC) {
       c.dispose();
     }
+    _persenC.dispose();
     _waktuC.dispose();
     super.dispose();
   }
@@ -62,18 +89,52 @@ class _SoalFormScreenState extends State<SoalFormScreen> {
     );
   }
 
+  int get _persenSekarang {
+    final p = int.tryParse(_persenC.text.trim()) ?? persenBawaan;
+    if (p < 1) return 1;
+    if (p > 99) return 99;
+    return p;
+  }
+
+  List<int> _hitungBobot() {
+    if (_otomatis) {
+      final persen = int.parse(_persenC.text.trim());
+      return bobotOtomatis(
+        jumlahPilihan: 4,
+        terbaik: _terbaik,
+        persenLain: persen,
+      );
+    }
+    return _bobotC.map((c) => int.parse(c.text.trim())).toList();
+  }
+
+  void _gantiMode(bool otomatis) {
+    if (!otomatis) {
+      // Isi kolom manual dari hasil otomatis agar dosen tinggal menyesuaikan.
+      final b = bobotOtomatis(
+        jumlahPilihan: 4,
+        terbaik: _terbaik,
+        persenLain: _persenSekarang,
+      );
+      for (var i = 0; i < 4; i++) {
+        _bobotC[i].text = '${b[i]}';
+      }
+    }
+    setState(() {
+      _otomatis = otomatis;
+    });
+  }
+
+  static String _fmt(double x) =>
+      x == x.roundToDouble() ? x.toStringAsFixed(0) : x.toStringAsFixed(1);
+
   Future<void> _simpan() async {
     if (!_formKey.currentState!.validate()) return;
 
     final pertanyaan = _pertanyaanC.text.trim();
     final pilihan = _pilihanC.map((c) => c.text.trim()).toList();
-    final bobot = _bobotC.map((c) => int.parse(c.text.trim())).toList();
+    final bobot = _hitungBobot();
     final waktu = int.parse(_waktuC.text.trim());
-
-    if (!bobot.any((b) => b > 0)) {
-      _pesan('Setidaknya satu pilihan harus berbobot lebih dari 0.');
-      return;
-    }
 
     setState(() {
       _menyimpan = true;
@@ -108,6 +169,109 @@ class _SoalFormScreenState extends State<SoalFormScreen> {
     }
   }
 
+  Widget _barisPilihan(int i) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: TextFormField(
+            controller: _pilihanC[i],
+            decoration: InputDecoration(
+              labelText: 'Pilihan ${_huruf[i]}',
+              border: const OutlineInputBorder(),
+              suffixIcon: (_otomatis && i == _terbaik)
+                  ? const Icon(Icons.check_circle)
+                  : null,
+            ),
+            validator: (v) => (v == null || v.trim().isEmpty)
+                ? 'Pilihan ${_huruf[i]} wajib diisi'
+                : null,
+          ),
+        ),
+        if (!_otomatis) ...[
+          const SizedBox(width: 12),
+          SizedBox(
+            width: 96,
+            child: TextFormField(
+              controller: _bobotC[i],
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Bobot',
+                border: OutlineInputBorder(),
+              ),
+              validator: (v) {
+                final angka = int.tryParse((v ?? '').trim());
+                if (angka == null) return 'Angka';
+                if (angka < 1 || angka > 100) return '1-100';
+                return null;
+              },
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _bagianOtomatis() {
+    final persen = _persenSekarang;
+    final n = widget.jumlahSoalLain + 1;
+    final perSoal = 100 / n;
+    final nilaiLain = perSoal * persen / 100;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('Jawaban terbaik (bernilai penuh)'),
+        const SizedBox(height: 8),
+        SegmentedButton<int>(
+          segments: const [
+            ButtonSegment(value: 0, label: Text('A')),
+            ButtonSegment(value: 1, label: Text('B')),
+            ButtonSegment(value: 2, label: Text('C')),
+            ButtonSegment(value: 3, label: Text('D')),
+          ],
+          selected: {_terbaik},
+          onSelectionChanged: (s) {
+            setState(() {
+              _terbaik = s.first;
+            });
+          },
+        ),
+        const SizedBox(height: 12),
+        TextFormField(
+          controller: _persenC,
+          keyboardType: TextInputType.number,
+          onChanged: (_) {
+            setState(() {});
+          },
+          decoration: const InputDecoration(
+            labelText: 'Nilai pilihan lain (% dari jawaban terbaik)',
+            helperText: '1 sampai 99. Bawaan 20.',
+            border: OutlineInputBorder(),
+          ),
+          validator: (v) {
+            final angka = int.tryParse((v ?? '').trim());
+            if (angka == null) return 'Isi dengan angka';
+            if (angka < 1 || angka > 99) return 'Harus 1 sampai 99';
+            return null;
+          },
+        ),
+        const SizedBox(height: 12),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Text(
+              'Contoh: kuis berisi $n soal, tiap soal bernilai '
+              '${_fmt(perSoal)} poin dari 100.\n'
+              'Jawaban terbaik ${_fmt(perSoal)} poin, pilihan lain '
+              '${_fmt(nilaiLain)} poin, tidak menjawab 0 poin.',
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -131,50 +295,29 @@ class _SoalFormScreenState extends State<SoalFormScreen> {
                   : null,
             ),
             const SizedBox(height: 16),
-            const Text(
-              'Pilihan dan bobot. Tidak ada jawaban salah: nilai ditentukan '
-              'oleh bobot (0 sampai 100) pilihan yang dipilih mahasiswa.',
-            ),
-            const SizedBox(height: 12),
             for (var i = 0; i < 4; i++) ...[
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: TextFormField(
-                      controller: _pilihanC[i],
-                      decoration: InputDecoration(
-                        labelText: 'Pilihan ${_huruf[i]}',
-                        border: const OutlineInputBorder(),
-                      ),
-                      validator: (v) => (v == null || v.trim().isEmpty)
-                          ? 'Pilihan ${_huruf[i]} wajib diisi'
-                          : null,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  SizedBox(
-                    width: 96,
-                    child: TextFormField(
-                      controller: _bobotC[i],
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: 'Bobot',
-                        border: OutlineInputBorder(),
-                      ),
-                      validator: (v) {
-                        final angka = int.tryParse((v ?? '').trim());
-                        if (angka == null) return 'Angka';
-                        if (angka < 0 || angka > 100) return '0-100';
-                        return null;
-                      },
-                    ),
-                  ),
-                ],
-              ),
+              _barisPilihan(i),
               const SizedBox(height: 12),
             ],
-            const SizedBox(height: 4),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Bobot otomatis'),
+              subtitle: const Text(
+                'Cukup pilih jawaban terbaik. Pilihan lain tetap mendapat '
+                'sebagian nilai. Matikan untuk mengisi bobot sendiri.',
+              ),
+              value: _otomatis,
+              onChanged: _gantiMode,
+            ),
+            const SizedBox(height: 8),
+            if (_otomatis)
+              _bagianOtomatis()
+            else
+              const Text(
+                'Isi bobot tiap pilihan (1 sampai 100). Tidak ada pilihan '
+                'yang bernilai 0. Soal yang tidak dijawab bernilai 0.',
+              ),
+            const SizedBox(height: 16),
             TextFormField(
               controller: _waktuC,
               keyboardType: TextInputType.number,

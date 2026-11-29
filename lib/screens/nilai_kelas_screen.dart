@@ -146,8 +146,7 @@ class _NilaiKelasScreenState extends State<NilaiKelasScreen> {
   String _ringkas(RekapBaris r) {
     if (!r.adaPercobaan) return 'Belum dikerjakan';
     if (!r.selesai) return 'Belum selesai (kesempatan terpakai)';
-    return 'Skor ${r.skor ?? 0} (poin ${r.poin ?? 0}/${r.poinMaks ?? 0}) • '
-        '${tglJam(r.selesaiPada!)}';
+    return 'Nilai ${r.skor ?? 0} dari 100 • ${tglJam(r.selesaiPada!)}';
   }
 
   @override

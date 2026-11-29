@@ -4,6 +4,9 @@ import 'package:image_picker/image_picker.dart';
 import '../models/materi.dart';
 import '../services/gambar_service.dart';
 import '../services/kelola_service.dart';
+import '../services/latihan_service.dart';
+import '../utils/youtube.dart';
+import 'latihan_kelola_screen.dart';
 
 /// Form tambah materi (materi == null) atau ubah materi.
 class MateriFormScreen extends StatefulWidget {
@@ -23,6 +26,8 @@ class _MateriFormScreenState extends State<MateriFormScreen> {
       TextEditingController(text: widget.materi?.ringkasan ?? '');
   late final TextEditingController _isiC =
       TextEditingController(text: widget.materi?.isi ?? '');
+  late final TextEditingController _videoC =
+      TextEditingController(text: widget.materi?.videoUrl ?? '');
   bool _menyimpan = false;
 
   String? _gambarUrl; // gambar yang sudah tersimpan
@@ -43,6 +48,7 @@ class _MateriFormScreenState extends State<MateriFormScreen> {
     _judulC.dispose();
     _ringkasanC.dispose();
     _isiC.dispose();
+    _videoC.dispose();
     super.dispose();
   }
 
@@ -57,7 +63,10 @@ class _MateriFormScreenState extends State<MateriFormScreen> {
       if (file == null) return;
       final bytes = await file.readAsBytes();
       if (bytes.lengthInBytes > GambarService.batasUkuran) {
-        _pesan('Ukuran gambar maksimal 2 MB.');
+        _pesan(
+          'Ukuran gambar ${GambarService.formatUkuran(bytes.lengthInBytes)}, '
+          'maksimal 2 MB.',
+        );
         return;
       }
       if (!mounted) return;
@@ -85,6 +94,8 @@ class _MateriFormScreenState extends State<MateriFormScreen> {
     final judul = _judulC.text.trim();
     final ringkasan = _ringkasanC.text.trim();
     final isi = _isiC.text.trim();
+    final videoTeks = _videoC.text.trim();
+    final String? video = videoTeks.isEmpty ? null : videoTeks;
 
     try {
       var url = _gambarUrl;
@@ -104,12 +115,29 @@ class _MateriFormScreenState extends State<MateriFormScreen> {
       } else {
         await KelolaService.tambahMateri(judul, ringkasan, isi, gambarUrl: url);
       }
-      if (!mounted) return;
-      Navigator.pop(context, true);
     } catch (_) {
       _pesan('Gagal menyimpan. Periksa koneksi internet dan ukuran gambar.');
       if (mounted) setState(() => _menyimpan = false);
+      return;
     }
+
+    // Tautan video disimpan terpisah, supaya materi tidak ikut gagal.
+    var videoGagal = false;
+    try {
+      if (_edit) {
+        await LatihanService.simpanVideo(widget.materi!.id, video);
+      } else if (video != null) {
+        await LatihanService.simpanVideoTerbaru(judul, video);
+      }
+    } catch (_) {
+      videoGagal = true;
+    }
+
+    if (!mounted) return;
+    if (videoGagal) {
+      _pesan('Materi tersimpan, tetapi tautan video gagal disimpan.');
+    }
+    Navigator.pop(context, true);
   }
 
   Widget _bagianGambar() {
@@ -163,6 +191,27 @@ class _MateriFormScreenState extends State<MateriFormScreen> {
     );
   }
 
+  Widget _bagianLatihan() {
+    if (!_edit) {
+      return const Text(
+        'Simpan materi dulu, lalu buka lagi lewat tombol ubah '
+        'untuk menambah soal latihan.',
+      );
+    }
+    return OutlinedButton.icon(
+      onPressed: _menyimpan
+          ? null
+          : () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => LatihanKelolaScreen(materi: widget.materi!),
+                ),
+              ),
+      icon: const Icon(Icons.checklist),
+      label: const Text('Kelola soal latihan'),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -204,7 +253,26 @@ class _MateriFormScreenState extends State<MateriFormScreen> {
                   : null,
             ),
             const SizedBox(height: 16),
+            TextFormField(
+              controller: _videoC,
+              keyboardType: TextInputType.url,
+              decoration: const InputDecoration(
+                labelText: 'Tautan video YouTube (opsional)',
+                hintText: 'https://www.youtube.com/watch?v=...',
+                border: OutlineInputBorder(),
+              ),
+              validator: (v) {
+                final t = (v ?? '').trim();
+                if (t.isEmpty) return null;
+                return idYoutube(t) == null
+                    ? 'Tautan harus dari YouTube dan diawali https://'
+                    : null;
+              },
+            ),
+            const SizedBox(height: 16),
             _bagianGambar(),
+            const SizedBox(height: 16),
+            _bagianLatihan(),
             const SizedBox(height: 20),
             FilledButton(
               onPressed: _menyimpan ? null : _simpan,

@@ -1,0 +1,168 @@
+import 'dart:math' as math;
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+int _n(dynamic v) => (v as num?)?.toInt() ?? 0;
+DateTime? _w(dynamic v) =>
+    v == null ? null : DateTime.parse(v as String).toLocal();
+
+/// Ringkasan satu kelas untuk mahasiswa (dipakai di beranda).
+class RingkasanKelasMhs {
+  final int kelasId;
+  final String nama;
+  final int jumlahMateri;
+  final int jumlahKuis;
+  final int kuisSelesai;
+  final int jumlahLatihan;
+  final int latihanSelesai;
+  final int kuisAktif; // kuis yang sedang dibuka dan belum dikerjakan
+
+  const RingkasanKelasMhs({
+    required this.kelasId,
+    required this.nama,
+    required this.jumlahMateri,
+    required this.jumlahKuis,
+    required this.kuisSelesai,
+    required this.jumlahLatihan,
+    required this.latihanSelesai,
+    required this.kuisAktif,
+  });
+
+  factory RingkasanKelasMhs.fromMap(Map<String, dynamic> m) =>
+      RingkasanKelasMhs(
+        kelasId: _n(m['kelas_id']),
+        nama: (m['nama'] as String?) ?? '',
+        jumlahMateri: _n(m['jumlah_materi']),
+        jumlahKuis: _n(m['jumlah_kuis']),
+        kuisSelesai: _n(m['kuis_selesai']),
+        jumlahLatihan: _n(m['jumlah_latihan']),
+        latihanSelesai: _n(m['latihan_selesai']),
+        kuisAktif: _n(m['kuis_aktif']),
+      );
+
+  /// Jumlah kuis dan latihan di kelas ini.
+  int get total => jumlahKuis + jumlahLatihan;
+
+  /// Jumlah yang sudah dikerjakan mahasiswa.
+  int get selesai =>
+      math.min(kuisSelesai, jumlahKuis) +
+      math.min(latihanSelesai, jumlahLatihan);
+
+  /// Progres belajar 0.0 sampai 1.0: (kuis + latihan selesai) / (kuis + latihan).
+  double get progres => total == 0 ? 0 : selesai / total;
+}
+
+/// Ringkasan satu kelas untuk dosen.
+class RingkasanKelasDosen {
+  final int kelasId;
+  final String nama;
+  final int jumlahMateri;
+  final int jumlahKuis;
+  final int jumlahMahasiswa;
+  final int kuisSelesai; // jumlah pengerjaan kuis yang selesai
+  final int kuisDibuka; // kuis yang jadwal bukanya sudah lewat
+
+  const RingkasanKelasDosen({
+    required this.kelasId,
+    required this.nama,
+    required this.jumlahMateri,
+    required this.jumlahKuis,
+    required this.jumlahMahasiswa,
+    required this.kuisSelesai,
+    required this.kuisDibuka,
+  });
+
+  factory RingkasanKelasDosen.fromMap(Map<String, dynamic> m) =>
+      RingkasanKelasDosen(
+        kelasId: _n(m['kelas_id']),
+        nama: (m['nama'] as String?) ?? '',
+        jumlahMateri: _n(m['jumlah_materi']),
+        jumlahKuis: _n(m['jumlah_kuis']),
+        jumlahMahasiswa: _n(m['jumlah_mahasiswa']),
+        kuisSelesai: _n(m['kuis_selesai']),
+        kuisDibuka: _n(m['kuis_dibuka']),
+      );
+
+  /// Target pengerjaan: tiap mahasiswa mengerjakan tiap kuis yang sudah dibuka.
+  int get target => jumlahMahasiswa * kuisDibuka;
+
+  /// Tingkat partisipasi kuis 0.0 sampai 1.0.
+  double get partisipasi =>
+      target == 0 ? 0 : math.min(1.0, kuisSelesai / target);
+}
+
+/// Kuis atau latihan yang masih berjalan (belum lewat tenggat).
+class TugasAktif {
+  final String jenis; // 'kuis' atau 'latihan'
+  final int kelasId;
+  final String kelasNama;
+  final int refId; // id kuis, atau id materi untuk latihan
+  final String judul;
+  final DateTime? bukaPada;
+  final DateTime? tutupPada;
+  final bool dimulai;
+  final bool selesai;
+  final int? nilai;
+
+  const TugasAktif({
+    required this.jenis,
+    required this.kelasId,
+    required this.kelasNama,
+    required this.refId,
+    required this.judul,
+    required this.dimulai,
+    required this.selesai,
+    this.bukaPada,
+    this.tutupPada,
+    this.nilai,
+  });
+
+  factory TugasAktif.fromMap(Map<String, dynamic> m) => TugasAktif(
+        jenis: (m['jenis'] as String?) ?? 'kuis',
+        kelasId: _n(m['kelas_id']),
+        kelasNama: (m['kelas_nama'] as String?) ?? '',
+        refId: _n(m['ref_id']),
+        judul: (m['judul'] as String?) ?? '',
+        bukaPada: _w(m['buka_pada']),
+        tutupPada: _w(m['tutup_pada']),
+        dimulai: (m['dimulai'] as bool?) ?? false,
+        selesai: (m['selesai'] as bool?) ?? false,
+        nilai: (m['nilai'] as num?)?.toInt(),
+      );
+
+  bool get adalahKuis => jenis == 'kuis';
+}
+
+class BerandaService {
+  static SupabaseClient get _db => Supabase.instance.client;
+
+  static List<Map<String, dynamic>> _daftar(dynamic data) => (data as List)
+      .map<Map<String, dynamic>>((e) => Map<String, dynamic>.from(e as Map))
+      .toList();
+
+  static Future<List<RingkasanKelasMhs>> ringkasanMahasiswa() async {
+    final data = await _db.rpc('ringkasan_kelas_saya');
+    return _daftar(data).map(RingkasanKelasMhs.fromMap).toList();
+  }
+
+  static Future<List<RingkasanKelasDosen>> ringkasanDosen() async {
+    final data = await _db.rpc('ringkasan_kelas_dosen');
+    return _daftar(data).map(RingkasanKelasDosen.fromMap).toList();
+  }
+
+  /// Kuis dan latihan yang belum lewat tenggat, yang belum selesai lebih dulu
+  /// dan diurutkan dari tenggat terdekat.
+  static Future<List<TugasAktif>> tugasAktif() async {
+    final data = await _db.rpc('tugas_aktif_saya');
+    final daftar = _daftar(data).map(TugasAktif.fromMap).toList();
+    daftar.sort((a, b) {
+      if (a.selesai != b.selesai) return a.selesai ? 1 : -1;
+      final ta = a.tutupPada;
+      final tb = b.tutupPada;
+      if (ta == null && tb == null) return a.judul.compareTo(b.judul);
+      if (ta == null) return 1;
+      if (tb == null) return -1;
+      return ta.compareTo(tb);
+    });
+    return daftar;
+  }
+}

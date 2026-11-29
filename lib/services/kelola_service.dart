@@ -1,4 +1,5 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../utils/bobot.dart';
 import 'trivia_service.dart';
 
 /// Operasi tambah, ubah, dan hapus (CRUD) materi dan soal.
@@ -89,7 +90,7 @@ class KelolaService {
   }
 
   /// Menyimpan beberapa soal sekaligus (hasil impor dari Open Trivia DB)
-  /// ke kuis tertentu. Jawaban benar berbobot 1, sisanya 0.
+  /// ke kuis tertentu. Bobot otomatis: jawaban benar 100, pilihan lain 20.
   static Future<void> imporSoal(
     int kelasId,
     int kuisId,
@@ -102,9 +103,9 @@ class KelolaService {
                     'kuis_id': kuisId,
                     'pertanyaan': s.pertanyaan,
                     'pilihan': s.pilihan,
-                    'bobot': List<int>.generate(
-                      s.pilihan.length,
-                      (i) => i == s.jawabanBenar ? 1 : 0,
+                    'bobot': bobotOtomatis(
+                      jumlahPilihan: s.pilihan.length,
+                      terbaik: s.jawabanBenar,
                     ),
                   })
               .toList(),

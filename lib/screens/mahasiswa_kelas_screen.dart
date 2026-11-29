@@ -20,7 +20,7 @@ class _MahasiswaKelasScreenState extends State<MahasiswaKelasScreen> {
   bool _proses = false;
 
   void _muat() {
-    setState(() => _data = KelasService.daftarMahasiswa(widget.kelas.id));
+    setState(() { _data = KelasService.daftarMahasiswa(widget.kelas.id); });
   }
 
   void _pesan(String teks) {
@@ -72,7 +72,7 @@ class _MahasiswaKelasScreenState extends State<MahasiswaKelasScreen> {
     );
     if (teks == null || teks.trim().isEmpty) return;
 
-    setState(() => _proses = true);
+    setState(() { _proses = true; });
     try {
       final h = await KelasService.imporMahasiswa(widget.kelas.id, teks);
       if (!mounted) return;
@@ -89,7 +89,7 @@ class _MahasiswaKelasScreenState extends State<MahasiswaKelasScreen> {
       if (!mounted) return;
       _pesan('Gagal menyimpan daftar: $e');
     } finally {
-      if (mounted) setState(() => _proses = false);
+      if (mounted) setState(() { _proses = false; });
     }
   }
 

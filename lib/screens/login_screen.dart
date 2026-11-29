@@ -34,7 +34,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
-    setState(() => _loading = true);
+    setState(() { _loading = true; });
 
     try {
       if (_daftar) {
@@ -47,7 +47,7 @@ class _LoginScreenState extends State<LoginScreen> {
         if (res.session == null) {
           // Terjadi jika konfirmasi email di Supabase masih aktif.
           _pesan('Pendaftaran berhasil. Cek email untuk konfirmasi, lalu masuk.');
-          if (mounted) setState(() => _daftar = false);
+          if (mounted) setState(() { _daftar = false; });
         }
         // Jika session ada, AuthGate otomatis membuka beranda.
       } else {
@@ -62,7 +62,7 @@ class _LoginScreenState extends State<LoginScreen> {
     } catch (_) {
       _pesan('Terjadi kesalahan. Periksa koneksi internet lalu coba lagi.');
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) setState(() { _loading = false; });
     }
   }
 

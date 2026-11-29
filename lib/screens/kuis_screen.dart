@@ -273,7 +273,7 @@ class _KuisScreenState extends State<KuisScreen> {
                         fontWeight: FontWeight.w700,
                       ),
                 ),
-                Text('Poin ${k.poin ?? 0} dari ${k.poinMaks ?? 0}'),
+                const Text('dari 100'),
                 if (k.selesaiPada != null) ...[
                   const SizedBox(height: 8),
                   Text('Dikerjakan: ${tglJam(k.selesaiPada!)}'),

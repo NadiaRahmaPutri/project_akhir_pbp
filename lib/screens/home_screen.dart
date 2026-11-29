@@ -3,7 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../services/kelas_service.dart';
 import '../services/supabase_service.dart';
 import '../widgets/error_view.dart';
-import 'kelas_screen.dart';
+import 'kelas_dosen_panel.dart';
 import 'profil_screen.dart';
 import 'siswa_kelas_screen.dart';
 
@@ -19,11 +19,11 @@ class _HomeScreenState extends State<HomeScreen> {
   late Future<List<Kelas>> _kelas = KelasService.fetchKelas();
 
   void _muatUlang() {
-    setState(() => _profil = SupabaseService.fetchProfil());
+    setState(() { _profil = SupabaseService.fetchProfil(); });
   }
 
   void _muatKelas() {
-    setState(() => _kelas = KelasService.fetchKelas());
+    setState(() { _kelas = KelasService.fetchKelas(); });
   }
 
   void _pesan(String teks) {
@@ -125,12 +125,7 @@ class _HomeScreenState extends State<HomeScreen> {
               _Sapaan(nama: nama, isGuru: isGuru),
               const SizedBox(height: 20),
               if (isGuru)
-                const _MenuTile(
-                  icon: Icons.class_,
-                  judul: 'Kelas saya',
-                  keterangan: 'Kelola materi, soal, dan nilai per kelas',
-                  tujuan: KelasScreen(),
-                )
+                const KelasDosenPanel()
               else ...[
                 if (((profil?['nim'] as String?) ?? '').isEmpty) ...[
                   Card(
@@ -194,7 +189,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           _MenuTile(
                             icon: Icons.class_,
                             judul: k.nama,
-                            keterangan: 'Materi, kuis, dan riwayat nilai',
+                            keterangan: 'Materi dan kuis',
                             tujuan: SiswaKelasScreen(kelas: k),
                           ),
                       ],

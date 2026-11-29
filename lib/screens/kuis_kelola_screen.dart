@@ -22,12 +22,19 @@ class KuisKelolaScreen extends StatefulWidget {
 class _KuisKelolaScreenState extends State<KuisKelolaScreen> {
   static const _huruf = ['A', 'B', 'C', 'D', 'E', 'F'];
 
-  late Future<List<Soal>> _future = KuisService.fetchSoalKuis(widget.kuis.id);
+  int _jumlahSoal = 0;
+  late Future<List<Soal>> _future = _ambil();
   bool _mengimpor = false;
+
+  Future<List<Soal>> _ambil() async {
+    final daftar = await KuisService.fetchSoalKuis(widget.kuis.id);
+    _jumlahSoal = daftar.length;
+    return daftar;
+  }
 
   void _muat() {
     setState(() {
-      _future = KuisService.fetchSoalKuis(widget.kuis.id);
+      _future = _ambil();
     });
   }
 
@@ -43,6 +50,7 @@ class _KuisKelolaScreenState extends State<KuisKelolaScreen> {
           kelasId: widget.kelas.id,
           kuisId: widget.kuis.id,
           soal: soal,
+          jumlahSoalLain: soal == null ? _jumlahSoal : _jumlahSoal - 1,
         ),
       ),
     );

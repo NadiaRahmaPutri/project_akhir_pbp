@@ -18,7 +18,7 @@ class _MateriListScreenState extends State<MateriListScreen> {
       SupabaseService.fetchMateri(widget.kelasId);
 
   void _muatUlang() {
-    setState(() => _future = SupabaseService.fetchMateri(widget.kelasId));
+    setState(() { _future = SupabaseService.fetchMateri(widget.kelasId); });
   }
 
   @override
