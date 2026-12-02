@@ -36,7 +36,10 @@ Future<bool> _konfirmasiHapus(BuildContext context, String nama) async {
 class KelolaScreen extends StatefulWidget {
   final Kelas kelas;
 
-  const KelolaScreen({super.key, required this.kelas});
+  /// Tab yang terbuka lebih dulu: 0 = Materi, 1 = Kuis.
+  final int tabAwal;
+
+  const KelolaScreen({super.key, required this.kelas, this.tabAwal = 0});
 
   @override
   State<KelolaScreen> createState() => _KelolaScreenState();
@@ -54,6 +57,7 @@ class _KelolaScreenState extends State<KelolaScreen> {
   Widget build(BuildContext context) {
     return DefaultTabController(
       length: 2,
+      initialIndex: widget.tabAwal,
       child: Scaffold(
         appBar: AppBar(
           title: Text('Kelola: ${widget.kelas.nama}'),

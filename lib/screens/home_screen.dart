@@ -1,12 +1,17 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import '../services/kelas_service.dart';
+import '../app_theme.dart';
+import '../services/notifikasi_service.dart';
 import '../services/supabase_service.dart';
 import '../widgets/error_view.dart';
-import 'kelas_dosen_panel.dart';
+import '../widgets/komponen_beranda.dart';
+import 'beranda_dosen.dart';
+import 'beranda_mahasiswa.dart';
+import 'notifikasi_screen.dart';
 import 'profil_screen.dart';
-import 'siswa_kelas_screen.dart';
 
+/// Kerangka beranda: bilah atas (logo, notifikasi, akun) dan isi
+/// beranda sesuai peran (dosen atau mahasiswa).
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -14,303 +19,172 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   late Future<Map<String, dynamic>?> _profil = SupabaseService.fetchProfil();
-  late Future<List<Kelas>> _kelas = KelasService.fetchKelas();
 
-  void _muatUlang() {
-    setState(() { _profil = SupabaseService.fetchProfil(); });
+  int _belumDibaca = 0;
+  bool _sudahCek = false;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _cekNotifikasi();
+    // Cek jumlah notifikasi baru tiap menit (tanpa membuat notifikasi tenggat).
+    _timer = Timer.periodic(const Duration(seconds: 60), (_) {
+      _cekNotifikasi(sinkron: false);
+    });
   }
 
-  void _muatKelas() {
-    setState(() { _kelas = KelasService.fetchKelas(); });
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _timer?.cancel();
+    super.dispose();
   }
 
-  void _pesan(String teks) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(teks), duration: const Duration(seconds: 8)),
-    );
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _cekNotifikasi();
   }
 
-  /// Mahasiswa yang NIM-nya masih kosong (akun lama) mengisinya di sini.
-  Future<void> _isiNim() async {
-    final ctrl = TextEditingController();
-    final nim = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Isi NIM'),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          textCapitalization: TextCapitalization.characters,
-          decoration: const InputDecoration(
-            labelText: 'NIM',
-            hintText: 'Contoh: 2211001',
-          ),
-          onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
-            child: const Text('Simpan'),
-          ),
-        ],
-      ),
-    );
-    if (nim == null || nim.isEmpty) return;
+  void _muatUlangProfil() {
+    setState(() {
+      _profil = SupabaseService.fetchProfil();
+    });
+  }
 
+  Future<void> _cekNotifikasi({bool sinkron = true}) async {
     try {
-      await KelasService.perbaikiNim(nim);
+      if (sinkron) await NotifikasiService.sinkron();
+      final n = await NotifikasiService.jumlahBaru();
       if (!mounted) return;
-      _pesan('NIM tersimpan. Kelasmu akan muncul sesuai daftar dosen.');
-      _muatUlang();
-      _muatKelas();
-    } on PostgrestException catch (e) {
-      if (!mounted) return;
-      _pesan(e.message);
+      final tambah = n - _belumDibaca;
+      final beritahu = _sudahCek && tambah > 0;
+      setState(() {
+        _belumDibaca = n;
+        _sudahCek = true;
+      });
+      if (beritahu) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Ada $tambah notifikasi baru'),
+            action: SnackBarAction(
+              label: 'Lihat',
+              textColor: Colors.white,
+              onPressed: _bukaNotifikasi,
+            ),
+          ),
+        );
+      }
     } catch (_) {
-      if (!mounted) return;
-      _pesan('Gagal menyimpan NIM. Periksa koneksi internet.');
+      // SQL Tahap 5 belum dijalankan atau koneksi putus: lonceng tetap
+      // tampil, hanya tanpa angka.
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Media Pembelajaran & Kuis'),
-        actions: [
-          IconButton(
-            tooltip: 'Akun saya',
-            icon: const Icon(Icons.account_circle_outlined),
-            onPressed: () async {
-              await Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const ProfilScreen()),
-              );
-              if (!mounted) return;
-              _muatUlang();
-              _muatKelas();
-            },
-          ),
-          IconButton(
-            tooltip: 'Keluar',
-            icon: const Icon(Icons.logout),
-            onPressed: () => SupabaseService.logout(),
-          ),
-        ],
-      ),
-      body: FutureBuilder<Map<String, dynamic>?>(
-        future: _profil,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState != ConnectionState.done) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (snapshot.hasError) {
-            return ErrorView(onRetry: _muatUlang);
-          }
-
-          final profil = snapshot.data;
-          final nama = (profil?['nama'] as String?)?.trim() ?? '';
-          final role = (profil?['role'] as String?) ?? 'siswa';
-          final isGuru = role == 'guru';
-
-          return ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              _Sapaan(nama: nama, isGuru: isGuru),
-              const SizedBox(height: 20),
-              if (isGuru)
-                const KelasDosenPanel()
-              else ...[
-                if (((profil?['nim'] as String?) ?? '').isEmpty) ...[
-                  Card(
-                    child: ListTile(
-                      leading: const Icon(Icons.badge_outlined),
-                      title: const Text('NIM belum diisi'),
-                      subtitle: const Text(
-                        'Isi NIM agar kelasmu muncul otomatis.',
-                      ),
-                      trailing: TextButton(
-                        onPressed: _isiNim,
-                        child: const Text('Isi NIM'),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                const Text(
-                  'Kelas saya',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 12),
-                FutureBuilder<List<Kelas>>(
-                  future: _kelas,
-                  builder: (context, ks) {
-                    if (ks.connectionState != ConnectionState.done) {
-                      return const Padding(
-                        padding: EdgeInsets.all(24),
-                        child: Center(child: CircularProgressIndicator()),
-                      );
-                    }
-                    if (ks.hasError) {
-                      return Card(
-                        child: ListTile(
-                          title: const Text('Gagal memuat kelas'),
-                          subtitle:
-                              const Text('Periksa koneksi, lalu coba lagi.'),
-                          trailing: TextButton(
-                            onPressed: _muatKelas,
-                            child: const Text('Coba lagi'),
-                          ),
-                        ),
-                      );
-                    }
-                    final daftar = ks.data ?? [];
-                    if (daftar.isEmpty) {
-                      return const Card(
-                        child: Padding(
-                          padding: EdgeInsets.all(20),
-                          child: Text(
-                            'Belum ada kelas untukmu. Kelas muncul otomatis '
-                            'setelah dosen memasukkan NIM-mu ke daftar kelas.',
-                            textAlign: TextAlign.center,
-                          ),
-                        ),
-                      );
-                    }
-                    return Column(
-                      children: [
-                        for (final k in daftar)
-                          _MenuTile(
-                            icon: Icons.class_,
-                            judul: k.nama,
-                            keterangan: 'Materi dan kuis',
-                            tujuan: SiswaKelasScreen(kelas: k),
-                          ),
-                      ],
-                    );
-                  },
-                ),
-              ],
-            ],
-          );
-        },
-      ),
+  Future<void> _bukaNotifikasi() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const NotifikasiScreen()),
     );
+    if (mounted) _cekNotifikasi();
   }
-}
 
-/// Banner biru berisi sapaan dan peran pengguna.
-class _Sapaan extends StatelessWidget {
-  final String nama;
-  final bool isGuru;
+  Future<void> _bukaAkun() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const ProfilScreen()),
+    );
+    if (!mounted) return;
+    _muatUlangProfil();
+    _cekNotifikasi();
+  }
 
-  const _Sapaan({required this.nama, required this.isGuru});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFF2F80ED), Color(0xFF56A0FF)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
+  PreferredSizeWidget _bilahAtas(String inisial) {
+    return AppBar(
+      titleSpacing: 16,
+      title: const Row(
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Selamat datang,',
-                  style: TextStyle(color: Colors.white70),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  nama.isEmpty ? 'Pengguna' : nama,
-                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w700,
-                      ),
-                ),
-                const SizedBox(height: 12),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: const Color(0x33FFFFFF),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(
-                    isGuru ? 'Dosen' : 'Mahasiswa',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
+          LogoAplikasi(),
+          SizedBox(width: 12),
+          Flexible(
+            child: Text(
+              'Media Pembelajaran & Kuis',
+              overflow: TextOverflow.ellipsis,
             ),
           ),
-          Icon(
-            isGuru ? Icons.school : Icons.auto_stories,
-            size: 56,
-            color: Colors.white54,
-          ),
         ],
       ),
+      actions: [
+        IconButton(
+          tooltip: 'Notifikasi',
+          onPressed: _bukaNotifikasi,
+          icon: Badge(
+            isLabelVisible: _belumDibaca > 0,
+            label: Text(_belumDibaca > 99 ? '99+' : '$_belumDibaca'),
+            child: const Icon(Icons.notifications_none),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Tooltip(
+            message: 'Akun saya',
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: _bukaAkun,
+              child: CircleAvatar(
+                radius: 18,
+                backgroundColor: AppTheme.biruMuda,
+                foregroundColor: AppTheme.biru,
+                child: Text(
+                  inisial,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 4),
+      ],
     );
   }
-}
-
-class _MenuTile extends StatelessWidget {
-  final IconData icon;
-  final String judul;
-  final String keterangan;
-  final Widget tujuan;
-
-  const _MenuTile({
-    required this.icon,
-    required this.judul,
-    required this.keterangan,
-    required this.tujuan,
-  });
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      child: ListTile(
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        leading: Container(
-          width: 48,
-          height: 48,
-          decoration: BoxDecoration(
-            color: const Color(0xFFE3EEFF),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Icon(icon, color: Theme.of(context).colorScheme.primary),
-        ),
-        title: Text(
-          judul,
-          style: const TextStyle(fontWeight: FontWeight.w600),
-        ),
-        subtitle: Text(keterangan),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => tujuan),
-        ),
-      ),
+    return FutureBuilder<Map<String, dynamic>?>(
+      future: _profil,
+      builder: (context, snapshot) {
+        final profil = snapshot.data;
+        final nama = ((profil?['nama'] as String?) ?? '').trim();
+        final inisial = nama.isEmpty ? '?' : nama.substring(0, 1).toUpperCase();
+
+        Widget isi;
+        if (snapshot.connectionState != ConnectionState.done) {
+          isi = const Center(child: CircularProgressIndicator());
+        } else if (snapshot.hasError) {
+          isi = ErrorView(onRetry: _muatUlangProfil);
+        } else {
+          final isDosen = (profil?['role'] as String?) == 'guru';
+          final nimKosong =
+              ((profil?['nim'] as String?) ?? '').trim().isEmpty;
+          isi = Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 960),
+              child: isDosen
+                  ? BerandaDosen(nama: nama)
+                  : BerandaMahasiswa(
+                      nama: nama,
+                      nimKosong: nimKosong,
+                      onBukaAkun: _bukaAkun,
+                    ),
+            ),
+          );
+        }
+
+        return Scaffold(appBar: _bilahAtas(inisial), body: isi);
+      },
     );
   }
 }

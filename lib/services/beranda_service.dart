@@ -149,12 +149,23 @@ class BerandaService {
     return _daftar(data).map(RingkasanKelasDosen.fromMap).toList();
   }
 
-  /// Kuis dan latihan yang belum lewat tenggat, yang belum selesai lebih dulu
-  /// dan diurutkan dari tenggat terdekat.
+  /// Kuis dan latihan yang belum lewat tenggat dan belum selesai dikerjakan,
+  /// diurutkan dari tenggat terdekat.
   static Future<List<TugasAktif>> tugasAktif() async {
     final data = await _db.rpc('tugas_aktif_saya');
-    final daftar = _daftar(data).map(TugasAktif.fromMap).toList();
-    daftar.sort((a, b) {
+    return tampilkan(_daftar(data).map(TugasAktif.fromMap).toList());
+  }
+
+  /// Yang sudah selesai dikerjakan tidak ditampilkan di beranda.
+  static List<TugasAktif> tampilkan(List<TugasAktif> semua) {
+    return urutkan(semua.where((t) => !t.selesai).toList());
+  }
+
+  /// Urutan tampilan: yang belum selesai dulu, lalu tenggat terdekat, lalu
+  /// yang tanpa tenggat. Mengembalikan salinan baru.
+  static List<TugasAktif> urutkan(List<TugasAktif> daftar) {
+    final hasil = List<TugasAktif>.of(daftar);
+    hasil.sort((a, b) {
       if (a.selesai != b.selesai) return a.selesai ? 1 : -1;
       final ta = a.tutupPada;
       final tb = b.tutupPada;
@@ -163,6 +174,6 @@ class BerandaService {
       if (tb == null) return -1;
       return ta.compareTo(tb);
     });
-    return daftar;
+    return hasil;
   }
 }

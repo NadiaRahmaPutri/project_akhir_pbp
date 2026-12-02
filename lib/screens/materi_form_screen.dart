@@ -4,7 +4,6 @@ import 'package:image_picker/image_picker.dart';
 import '../models/materi.dart';
 import '../services/gambar_service.dart';
 import '../services/kelola_service.dart';
-import '../services/latihan_service.dart';
 import '../utils/youtube.dart';
 import 'latihan_kelola_screen.dart';
 
@@ -111,9 +110,16 @@ class _MateriFormScreenState extends State<MateriFormScreen> {
           ringkasan,
           isi,
           gambarUrl: url,
+          videoUrl: video,
         );
       } else {
-        await KelolaService.tambahMateri(judul, ringkasan, isi, gambarUrl: url);
+        await KelolaService.tambahMateri(
+          judul,
+          ringkasan,
+          isi,
+          gambarUrl: url,
+          videoUrl: video,
+        );
       }
     } catch (_) {
       _pesan('Gagal menyimpan. Periksa koneksi internet dan ukuran gambar.');
@@ -121,22 +127,7 @@ class _MateriFormScreenState extends State<MateriFormScreen> {
       return;
     }
 
-    // Tautan video disimpan terpisah, supaya materi tidak ikut gagal.
-    var videoGagal = false;
-    try {
-      if (_edit) {
-        await LatihanService.simpanVideo(widget.materi!.id, video);
-      } else if (video != null) {
-        await LatihanService.simpanVideoTerbaru(judul, video);
-      }
-    } catch (_) {
-      videoGagal = true;
-    }
-
     if (!mounted) return;
-    if (videoGagal) {
-      _pesan('Materi tersimpan, tetapi tautan video gagal disimpan.');
-    }
     Navigator.pop(context, true);
   }
 
