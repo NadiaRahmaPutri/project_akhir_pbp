@@ -1,11 +1,17 @@
-import 'kelola_screen.dart';
+import 'dart:async';
 import 'package:flutter/material.dart';
+import '../app_theme.dart';
+import '../services/notifikasi_service.dart';
 import '../services/supabase_service.dart';
 import '../widgets/error_view.dart';
-import 'kuis_screen.dart';
-import 'materi_list_screen.dart';
-import 'riwayat_screen.dart';
+import '../widgets/komponen_beranda.dart';
+import 'beranda_dosen.dart';
+import 'beranda_mahasiswa.dart';
+import 'notifikasi_screen.dart';
+import 'profil_screen.dart';
 
+/// Kerangka beranda: bilah atas (logo, notifikasi, akun) dan isi
+/// beranda sesuai peran (dosen atau mahasiswa).
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -13,126 +19,172 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   late Future<Map<String, dynamic>?> _profil = SupabaseService.fetchProfil();
 
-  void _muatUlang() {
-    setState(() => _profil = SupabaseService.fetchProfil());
+  int _belumDibaca = 0;
+  bool _sudahCek = false;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _cekNotifikasi();
+    // Cek jumlah notifikasi baru tiap menit (tanpa membuat notifikasi tenggat).
+    _timer = Timer.periodic(const Duration(seconds: 60), (_) {
+      _cekNotifikasi(sinkron: false);
+    });
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Media Pembelajaran & Kuis'),
-        actions: [
-          IconButton(
-            tooltip: 'Keluar',
-            icon: const Icon(Icons.logout),
-            onPressed: () => SupabaseService.logout(),
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _cekNotifikasi();
+  }
+
+  void _muatUlangProfil() {
+    setState(() {
+      _profil = SupabaseService.fetchProfil();
+    });
+  }
+
+  Future<void> _cekNotifikasi({bool sinkron = true}) async {
+    try {
+      if (sinkron) await NotifikasiService.sinkron();
+      final n = await NotifikasiService.jumlahBaru();
+      if (!mounted) return;
+      final tambah = n - _belumDibaca;
+      final beritahu = _sudahCek && tambah > 0;
+      setState(() {
+        _belumDibaca = n;
+        _sudahCek = true;
+      });
+      if (beritahu) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Ada $tambah notifikasi baru'),
+            action: SnackBarAction(
+              label: 'Lihat',
+              textColor: Colors.white,
+              onPressed: _bukaNotifikasi,
+            ),
+          ),
+        );
+      }
+    } catch (_) {
+      // SQL Tahap 5 belum dijalankan atau koneksi putus: lonceng tetap
+      // tampil, hanya tanpa angka.
+    }
+  }
+
+  Future<void> _bukaNotifikasi() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const NotifikasiScreen()),
+    );
+    if (mounted) _cekNotifikasi();
+  }
+
+  Future<void> _bukaAkun() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const ProfilScreen()),
+    );
+    if (!mounted) return;
+    _muatUlangProfil();
+    _cekNotifikasi();
+  }
+
+  PreferredSizeWidget _bilahAtas(String inisial) {
+    return AppBar(
+      titleSpacing: 16,
+      title: const Row(
+        children: [
+          LogoAplikasi(),
+          SizedBox(width: 12),
+          Flexible(
+            child: Text(
+              'Media Pembelajaran & Kuis',
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
         ],
       ),
-      body: FutureBuilder<Map<String, dynamic>?>(
-        future: _profil,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState != ConnectionState.done) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (snapshot.hasError) {
-            return ErrorView(onRetry: _muatUlang);
-          }
-
-          final profil = snapshot.data;
-          final nama = (profil?['nama'] as String?)?.trim() ?? '';
-          final role = (profil?['role'] as String?) ?? 'siswa';
-          final isGuru = role == 'guru';
-
-          return ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              Text(
-                nama.isEmpty ? 'Halo!' : 'Halo, $nama',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const SizedBox(height: 4),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Chip(label: Text(isGuru ? 'Guru' : 'Siswa')),
-              ),
-              const SizedBox(height: 8),
-              const _MenuTile(
-                icon: Icons.menu_book,
-                judul: 'Materi',
-                keterangan: 'Baca modul pembelajaran',
-                tujuan: MateriListScreen(),
-              ),
-              const _MenuTile(
-                icon: Icons.quiz,
-                judul: 'Kuis',
-                keterangan: 'Kerjakan soal pilihan ganda',
-                tujuan: KuisScreen(),
-              ),
-              const _MenuTile(
-                icon: Icons.history,
-                judul: 'Riwayat nilai',
-                keterangan: 'Lihat hasil kuis sebelumnya',
-                tujuan: RiwayatScreen(),
-              ),
-              // Fitur khusus guru (authorization). Diisi pada minggu 11.
-              if (isGuru)
-                Card(
-                  child: ListTile(
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 8,
-                    ),
-                    leading: const Icon(Icons.edit_note, size: 32),
-                    title: const Text('Kelola materi dan soal'),
-                    subtitle: const Text('Khusus guru'),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const KelolaScreen()),
-                    ),
-                  ),
+      actions: [
+        IconButton(
+          tooltip: 'Notifikasi',
+          onPressed: _bukaNotifikasi,
+          icon: Badge(
+            isLabelVisible: _belumDibaca > 0,
+            label: Text(_belumDibaca > 99 ? '99+' : '$_belumDibaca'),
+            child: const Icon(Icons.notifications_none),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Tooltip(
+            message: 'Akun saya',
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: _bukaAkun,
+              child: CircleAvatar(
+                radius: 18,
+                backgroundColor: AppTheme.biruMuda,
+                foregroundColor: AppTheme.biru,
+                child: Text(
+                  inisial,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
-            ],
-          );
-        },
-      ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 4),
+      ],
     );
   }
-}
-
-class _MenuTile extends StatelessWidget {
-  final IconData icon;
-  final String judul;
-  final String keterangan;
-  final Widget tujuan;
-
-  const _MenuTile({
-    required this.icon,
-    required this.judul,
-    required this.keterangan,
-    required this.tujuan,
-  });
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      child: ListTile(
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        leading: Icon(icon, size: 32),
-        title: Text(judul),
-        subtitle: Text(keterangan),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => tujuan),
-        ),
-      ),
+    return FutureBuilder<Map<String, dynamic>?>(
+      future: _profil,
+      builder: (context, snapshot) {
+        final profil = snapshot.data;
+        final nama = ((profil?['nama'] as String?) ?? '').trim();
+        final inisial = nama.isEmpty ? '?' : nama.substring(0, 1).toUpperCase();
+
+        Widget isi;
+        if (snapshot.connectionState != ConnectionState.done) {
+          isi = const Center(child: CircularProgressIndicator());
+        } else if (snapshot.hasError) {
+          isi = ErrorView(onRetry: _muatUlangProfil);
+        } else {
+          final isDosen = (profil?['role'] as String?) == 'guru';
+          final nimKosong =
+              ((profil?['nim'] as String?) ?? '').trim().isEmpty;
+          isi = Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 960),
+              child: isDosen
+                  ? BerandaDosen(nama: nama)
+                  : BerandaMahasiswa(
+                      nama: nama,
+                      nimKosong: nimKosong,
+                      onBukaAkun: _bukaAkun,
+                    ),
+            ),
+          );
+        }
+
+        return Scaffold(appBar: _bilahAtas(inisial), body: isi);
+      },
     );
   }
 }

@@ -36,6 +36,10 @@ dependencies:
   cupertino_icons: ^1.0.8
   supabase_flutter: ^2.18.3
   http: ^1.6.0
+  image_picker: ^1.2.4
+  web: ^1.1.2
+  url_launcher: ^6.3.3
+  youtube_player_iframe: ^6.0.4
 
 dev_dependencies:
   flutter_test:
