@@ -4,6 +4,7 @@ import '../models/latihan.dart';
 import '../models/materi.dart';
 import '../services/latihan_hasil_service.dart';
 import '../services/latihan_service.dart';
+import '../utils/format_waktu.dart';
 import '../widgets/error_view.dart';
 import 'latihan_hasil_screen.dart';
 
@@ -22,11 +23,14 @@ class _LatihanKelolaScreenState extends State<LatihanKelolaScreen> {
       LatihanService.fetch(widget.materi.id);
   final _waktuC = TextEditingController();
   bool _menyimpanWaktu = false;
+  DateTime? _tutup;
+  bool _menyimpanTutup = false;
 
   @override
   void initState() {
     super.initState();
     _muatWaktu();
+    _muatTutup();
   }
 
   @override
@@ -53,6 +57,61 @@ class _LatihanKelolaScreenState extends State<LatihanKelolaScreen> {
       _waktuC.text = detik == null ? '' : '${detik ~/ 60}';
     } catch (_) {
       // Dibiarkan kosong; dosen tetap bisa mengisi dan menyimpan.
+    }
+  }
+
+  Future<void> _muatTutup() async {
+    try {
+      final w = await LatihanHasilService.fetchTutup(widget.materi.id);
+      if (!mounted) return;
+      setState(() {
+        _tutup = w;
+      });
+    } catch (_) {
+      // Dibiarkan kosong; dosen tetap bisa mengatur tanggalnya.
+    }
+  }
+
+  Future<void> _pilihTutup() async {
+    final awal = _tutup ?? DateTime.now().add(const Duration(days: 7));
+    final tgl = await showDatePicker(
+      context: context,
+      initialDate: awal,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2100),
+    );
+    if (tgl == null || !mounted) return;
+    final jam = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(awal),
+    );
+    if (jam == null) return;
+    await _simpanTutup(
+      DateTime(tgl.year, tgl.month, tgl.day, jam.hour, jam.minute),
+    );
+  }
+
+  Future<void> _simpanTutup(DateTime? w) async {
+    setState(() {
+      _menyimpanTutup = true;
+    });
+    try {
+      await LatihanHasilService.simpanTutup(widget.materi.id, w);
+      if (!mounted) return;
+      setState(() {
+        _tutup = w;
+      });
+      _pesan(w == null
+          ? 'Latihan tanpa batas tanggal.'
+          : 'Batas tanggal latihan disimpan.');
+    } catch (e) {
+      _pesan('Gagal menyimpan: ${e is PostgrestException ? e.message : e}');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _menyimpanTutup = false;
+        });
+      }
     }
   }
 
@@ -173,6 +232,55 @@ class _LatihanKelolaScreenState extends State<LatihanKelolaScreen> {
     );
   }
 
+  Widget _kartuTutup() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Batas tanggal latihan',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'Opsional. Setelah lewat, kamu mendapat notifikasi, dan '
+                'latihan yang belum dikerjakan ditandai Terlambat di beranda '
+                'mahasiswa. Latihan tetap bisa dikerjakan.',
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      _tutup == null
+                          ? 'Tanpa batas tanggal'
+                          : 'Tutup ${tglJam(_tutup!)}',
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  if (_tutup != null)
+                    TextButton(
+                      onPressed:
+                          _menyimpanTutup ? null : () => _simpanTutup(null),
+                      child: const Text('Hapus'),
+                    ),
+                  FilledButton.tonal(
+                    onPressed: _menyimpanTutup ? null : _pilihTutup,
+                    child: const Text('Atur'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -199,6 +307,7 @@ class _LatihanKelolaScreenState extends State<LatihanKelolaScreen> {
       body: Column(
         children: [
           _kartuWaktu(),
+          _kartuTutup(),
           Expanded(
             child: FutureBuilder<List<Latihan>>(
               future: _future,

@@ -4,6 +4,7 @@ import '../app_theme.dart';
 import '../services/beranda_service.dart';
 import '../services/kelas_service.dart';
 import '../widgets/komponen_beranda.dart';
+import 'analisis_soal_screen.dart';
 import 'kelola_screen.dart';
 import 'mahasiswa_kelas_screen.dart';
 import 'nilai_kelas_screen.dart';
@@ -194,6 +195,11 @@ class _BerandaDosenState extends State<BerandaDosen> {
                   label: 'Nilai',
                   ikon: Icons.groups_outlined,
                   onTap: () => _buka(NilaiKelasScreen(kelas: kelas)),
+                ),
+                ChipAksi(
+                  label: 'Analisis',
+                  ikon: Icons.insights_outlined,
+                  onTap: () => _buka(AnalisisSoalScreen(kelas: kelas)),
                 ),
               ],
             );
