@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 class Notifikasi {
   final int id;
   final int? kelasId;
+  final int? refId; // id kuis, atau id materi untuk latihan
   final String jenis;
   final String judul;
   final String? isi;
@@ -16,18 +17,24 @@ class Notifikasi {
     required this.dibuat,
     required this.dibaca,
     this.kelasId,
+    this.refId,
     this.isi,
   });
 
   factory Notifikasi.fromMap(Map<String, dynamic> m) => Notifikasi(
         id: (m['id'] as num).toInt(),
         kelasId: (m['kelas_id'] as num?)?.toInt(),
+        refId: (m['ref_id'] as num?)?.toInt(),
         jenis: (m['jenis'] as String?) ?? '',
         judul: (m['judul'] as String?) ?? '',
         isi: m['isi'] as String?,
         dibuat: DateTime.parse(m['dibuat_pada'] as String).toLocal(),
         dibaca: (m['dibaca'] as bool?) ?? false,
       );
+
+  /// Notifikasi dosen yang bisa diketuk untuk membuka nilai atau hasil.
+  bool get bisaDibuka =>
+      kelasId != null && (jenis == 'kuis_berakhir' || jenis == 'latihan_berakhir');
 }
 
 /// Notifikasi di dalam aplikasi. Notifikasi dibuat oleh database (materi baru,
@@ -38,6 +45,15 @@ class NotifikasiService {
   /// Membuat notifikasi berbasis tenggat (kuis segera atau sudah berakhir).
   static Future<void> sinkron() async {
     await _db.rpc('sinkron_notifikasi');
+  }
+
+  static Future<String> namaKelas(int kelasId) async {
+    final data = await _db
+        .from('kelas')
+        .select('nama')
+        .eq('id', kelasId)
+        .maybeSingle();
+    return (data?['nama'] as String?) ?? 'Kelas';
   }
 
   static Future<int> jumlahBaru() async {

@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 import '../app_theme.dart';
+import '../services/kelas_service.dart';
 import '../services/notifikasi_service.dart';
+import '../services/supabase_service.dart';
 import '../utils/format_waktu.dart';
 import '../widgets/error_view.dart';
+import 'latihan_hasil_screen.dart';
+import 'nilai_kelas_screen.dart';
 
 /// Daftar notifikasi pengguna. Semua notifikasi ditandai dibaca saat dibuka.
 class NotifikasiScreen extends StatefulWidget {
@@ -42,9 +46,57 @@ class _NotifikasiScreenState extends State<NotifikasiScreen> {
         'latihan_baru' => Icons.task_alt,
         'kelas_baru' => Icons.school_outlined,
         'kuis_segera' => Icons.alarm,
-        'kuis_berakhir' || 'kuis_terlewat' => Icons.timer_off_outlined,
+        'kuis_berakhir' ||
+        'kuis_terlewat' ||
+        'latihan_berakhir' =>
+          Icons.timer_off_outlined,
         _ => Icons.notifications_none,
       };
+
+  String? _petunjuk(Notifikasi n) {
+    if (!n.bisaDibuka) return null;
+    return n.jenis == 'kuis_berakhir'
+        ? 'Ketuk untuk membuka nilai'
+        : 'Ketuk untuk melihat hasil';
+  }
+
+  void _pesan(String teks) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(teks)));
+  }
+
+  Future<void> _buka(Notifikasi n) async {
+    final kelasId = n.kelasId;
+    if (kelasId == null) return;
+    try {
+      if (n.jenis == 'kuis_berakhir') {
+        final nama = await NotifikasiService.namaKelas(kelasId);
+        if (!mounted) return;
+        await Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => NilaiKelasScreen(kelas: Kelas(id: kelasId, nama: nama)),
+          ),
+        );
+      } else if (n.jenis == 'latihan_berakhir') {
+        final daftar = await SupabaseService.fetchMateri(kelasId);
+        final cocok = daftar.where((m) => m.id == n.refId).toList();
+        if (!mounted) return;
+        if (cocok.isEmpty) {
+          _pesan('Materi tidak ditemukan.');
+          return;
+        }
+        await Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => LatihanHasilScreen(materi: cocok.first),
+          ),
+        );
+      }
+    } catch (_) {
+      if (!mounted) return;
+      _pesan('Gagal membuka. Periksa koneksi internet.');
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -105,11 +157,13 @@ class _NotifikasiScreenState extends State<NotifikasiScreen> {
                     ),
                     subtitle: Text(
                       '${(n.isi ?? '').isEmpty ? '' : '${n.isi}\n'}'
+                      '${_petunjuk(n) == null ? '' : '${_petunjuk(n)}\n'}'
                       '${tglJam(n.dibuat)}',
                     ),
                     isThreeLine: (n.isi ?? '').isNotEmpty,
+                    onTap: n.bisaDibuka ? () => _buka(n) : null,
                     trailing: n.dibaca
-                        ? null
+                        ? (n.bisaDibuka ? const Icon(Icons.chevron_right) : null)
                         : Container(
                             width: 10,
                             height: 10,

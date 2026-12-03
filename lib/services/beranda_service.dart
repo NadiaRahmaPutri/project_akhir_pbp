@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'kuis_service.dart';
 
 int _n(dynamic v) => (v as num?)?.toInt() ?? 0;
 DateTime? _w(dynamic v) =>
@@ -129,7 +130,32 @@ class TugasAktif {
         nilai: (m['nilai'] as num?)?.toInt(),
       );
 
+  /// Kuis dari daftar kuis per kelas (dipakai untuk kuis yang sudah lewat).
+  factory TugasAktif.dariKuis(
+    KuisMahasiswa k, {
+    required int kelasId,
+    required String kelasNama,
+  }) =>
+      TugasAktif(
+        jenis: 'kuis',
+        kelasId: kelasId,
+        kelasNama: kelasNama,
+        refId: k.kuisId,
+        judul: k.judul,
+        bukaPada: k.bukaPada,
+        tutupPada: k.tutupPada,
+        dimulai: k.percobaanId != null,
+        selesai: k.selesaiPada != null,
+        nilai: k.skor,
+      );
+
   bool get adalahKuis => jenis == 'kuis';
+
+  /// Sudah lewat tenggat dan belum selesai dikerjakan.
+  bool terlambatPada(DateTime sekarang) {
+    final tutup = tutupPada;
+    return !selesai && tutup != null && tutup.isBefore(sekarang);
+  }
 }
 
 class BerandaService {
@@ -154,6 +180,45 @@ class BerandaService {
   static Future<List<TugasAktif>> tugasAktif() async {
     final data = await _db.rpc('tugas_aktif_saya');
     return tampilkan(_daftar(data).map(TugasAktif.fromMap).toList());
+  }
+
+  /// Kuis yang sudah lewat tenggat dan belum dikerjakan, dari semua kelas.
+  /// Kelas yang gagal dimuat dilewati supaya beranda tetap tampil.
+  static Future<List<TugasAktif>> kuisTerlambat(
+    List<RingkasanKelasMhs> kelas,
+  ) async {
+    final per = await Future.wait(kelas.map((k) async {
+      try {
+        final daftar = await KuisService.daftarKuisMahasiswa(k.kelasId);
+        return daftar
+            .where((q) =>
+                q.selesaiPada == null && q.sekarang.isAfter(q.tutupPada))
+            .map((q) => TugasAktif.dariKuis(
+                  q,
+                  kelasId: k.kelasId,
+                  kelasNama: k.nama,
+                ))
+            .toList();
+      } catch (_) {
+        return <TugasAktif>[];
+      }
+    }));
+    return [for (final daftar in per) ...daftar];
+  }
+
+  /// Menggabungkan tugas berjalan dan kuis terlambat tanpa duplikat.
+  /// Yang sudah selesai dikerjakan dibuang.
+  static List<TugasAktif> gabung(
+    List<TugasAktif> aktif,
+    List<TugasAktif> terlambat,
+  ) {
+    final terlihat = <String>{};
+    final hasil = <TugasAktif>[];
+    for (final t in [...aktif, ...terlambat]) {
+      if (t.selesai) continue;
+      if (terlihat.add('${t.jenis}:${t.refId}')) hasil.add(t);
+    }
+    return hasil;
   }
 
   /// Yang sudah selesai dikerjakan tidak ditampilkan di beranda.

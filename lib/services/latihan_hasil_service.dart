@@ -96,6 +96,24 @@ class LatihanHasilService {
         .update({'latihan_waktu_detik': detik}).eq('id', materiId);
   }
 
+  /// Batas tanggal latihan sebuah materi (null = tanpa batas tanggal).
+  static Future<DateTime?> fetchTutup(int materiId) async {
+    final data = await _db
+        .from('materi')
+        .select('latihan_tutup_pada')
+        .eq('id', materiId)
+        .maybeSingle();
+    final teks = data?['latihan_tutup_pada'] as String?;
+    return teks == null ? null : DateTime.parse(teks).toLocal();
+  }
+
+  /// Dosen: mengatur batas tanggal latihan. null = tanpa batas tanggal.
+  static Future<void> simpanTutup(int materiId, DateTime? tutup) async {
+    await _db.from('materi').update({
+      'latihan_tutup_pada': tutup?.toUtc().toIso8601String(),
+    }).eq('id', materiId);
+  }
+
   /// Dosen: semua hasil latihan pada satu materi.
   static Future<List<LatihanHasil>> fetchSemua(int materiId) async {
     final data = await _db

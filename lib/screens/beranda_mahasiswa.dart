@@ -3,7 +3,7 @@ import '../app_theme.dart';
 import '../services/beranda_service.dart';
 import '../services/kelas_service.dart';
 import '../services/supabase_service.dart';
-import '../utils/format_waktu.dart';
+import '../widgets/bagian_tugas.dart';
 import '../widgets/komponen_beranda.dart';
 import 'kuis_daftar_screen.dart';
 import 'materi_detail_screen.dart';
@@ -40,13 +40,14 @@ class _BerandaMahasiswaState extends State<BerandaMahasiswa> {
 
   Future<_Data> _muat() async {
     final kelas = await BerandaService.ringkasanMahasiswa();
-    var tugas = <TugasAktif>[];
+    var aktif = <TugasAktif>[];
     try {
-      tugas = await BerandaService.tugasAktif();
+      aktif = await BerandaService.tugasAktif();
     } catch (_) {
       // Daftar tugas boleh kosong; kelas tetap ditampilkan.
     }
-    return _Data(kelas, tugas);
+    final terlambat = await BerandaService.kuisTerlambat(kelas);
+    return _Data(kelas, BerandaService.gabung(aktif, terlambat));
   }
 
   void _segarkan() {
@@ -179,88 +180,6 @@ class _BerandaMahasiswaState extends State<BerandaMahasiswa> {
     );
   }
 
-  String _statusTeks(TugasAktif t) {
-    if (t.selesai) {
-      return t.nilai == null ? 'Selesai' : 'Selesai • ${t.nilai}';
-    }
-    if (t.dimulai) return 'Belum selesai';
-    final buka = t.bukaPada;
-    if (t.adalahKuis && buka != null && buka.isAfter(DateTime.now())) {
-      return 'Belum dibuka';
-    }
-    return 'Kerjakan';
-  }
-
-  String _waktuTeks(TugasAktif t) {
-    final tutup = t.tutupPada;
-    if (t.adalahKuis) {
-      final buka = t.bukaPada;
-      return 'Buka ${buka == null ? '-' : tglJam(buka)} • '
-          'Tutup ${tutup == null ? '-' : tglJam(tutup)}';
-    }
-    return tutup == null ? 'Tanpa batas tanggal' : 'Tutup ${tglJam(tutup)}';
-  }
-
-  Widget _labelStatus(TugasAktif t) {
-    final teks = _statusTeks(t);
-    Color latar = AppTheme.biruMuda;
-    Color warna = AppTheme.teksGelap;
-    if (teks == 'Kerjakan') {
-      latar = AppTheme.biru;
-      warna = Colors.white;
-    } else if (t.selesai) {
-      latar = const Color(0xFFE3F4EC);
-      warna = AppTheme.hijau;
-    }
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        color: latar,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Text(
-        teks,
-        style: TextStyle(
-          color: warna,
-          fontWeight: FontWeight.w600,
-          fontSize: 12,
-        ),
-      ),
-    );
-  }
-
-  Widget _kartuTugas(TugasAktif t) {
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: ListTile(
-        isThreeLine: true,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-        leading: Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(
-            color: AppTheme.biruMuda,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Icon(
-            t.adalahKuis ? Icons.quiz_outlined : Icons.task_alt,
-            color: AppTheme.biru,
-          ),
-        ),
-        title: Text(
-          t.judul,
-          style: const TextStyle(fontWeight: FontWeight.w600),
-        ),
-        subtitle: Text(
-          '${t.kelasNama} • ${t.adalahKuis ? 'Kuis' : 'Latihan'}\n'
-          '${_waktuTeks(t)}',
-        ),
-        trailing: _labelStatus(t),
-        onTap: () => _bukaTugas(t),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return FutureBuilder<_Data>(
@@ -349,14 +268,7 @@ class _BerandaMahasiswaState extends State<BerandaMahasiswa> {
                 for (final k in d.kelas) _kartuKelas(k),
               if (d.tugas.isNotEmpty) ...[
                 const SizedBox(height: 12),
-                _judul('Kuis dan latihan terbaru'),
-                const SizedBox(height: 4),
-                const Text(
-                  'Hilang otomatis setelah kamu menyelesaikannya atau batas waktunya lewat.',
-                  style: TextStyle(color: AppTheme.teksRedup),
-                ),
-                const SizedBox(height: 12),
-                for (final t in d.tugas) _kartuTugas(t),
+                BagianTugas(tugas: d.tugas, onBuka: _bukaTugas),
               ],
             ],
           ),
