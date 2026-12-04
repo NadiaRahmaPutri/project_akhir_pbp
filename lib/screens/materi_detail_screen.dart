@@ -5,6 +5,7 @@ import 'package:youtube_player_iframe/youtube_player_iframe.dart';
 import '../models/latihan.dart';
 import '../models/materi.dart';
 import '../services/latihan_hasil_service.dart';
+import '../utils/gdrive.dart';
 import '../utils/nilai.dart';
 import '../services/latihan_service.dart';
 import '../utils/youtube.dart';
@@ -32,6 +33,8 @@ class MateriDetailScreen extends StatelessWidget {
     final url = materi.gambarUrl;
     final video = materi.videoUrl;
     final videoId = video == null ? null : idYoutube(video);
+    final gdriveUrl = materi.gdriveUrl;
+    final gdrive = gdriveUrl == null ? null : bacaGdrive(gdriveUrl);
 
     return Scaffold(
       appBar: AppBar(title: Text(materi.judul)),
@@ -65,10 +68,74 @@ class MateriDetailScreen extends StatelessWidget {
               materi.isi,
               style: Theme.of(context).textTheme.bodyLarge,
             ),
+            if (gdrive != null) ...[
+              const SizedBox(height: 20),
+              _KartuGdrive(tautan: gdrive),
+            ],
             const SizedBox(height: 24),
             _LatihanKartu(materi: materi),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Kartu tautan Google Drive (dokumen pendukung). Dibuka di tab baru.
+class _KartuGdrive extends StatelessWidget {
+  final TautanGdrive tautan;
+
+  const _KartuGdrive({required this.tautan});
+
+  IconData get _ikon => switch (tautan.jenis) {
+        JenisGdrive.file => Icons.insert_drive_file_outlined,
+        JenisGdrive.dokumen => Icons.description_outlined,
+        JenisGdrive.spreadsheet => Icons.table_chart_outlined,
+        JenisGdrive.slide => Icons.slideshow_outlined,
+        JenisGdrive.formulir => Icons.assignment_outlined,
+        JenisGdrive.folder => Icons.folder_open_outlined,
+      };
+
+  Future<void> _buka(BuildContext context) async {
+    var ok = false;
+    try {
+      ok = await launchUrl(
+        Uri.parse(tautan.url),
+        mode: LaunchMode.externalApplication,
+      );
+    } catch (_) {
+      ok = false;
+    }
+    if (!ok && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Tautan tidak bisa dibuka.')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        leading: Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+            color: const Color(0xFFE3EEFF),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Icon(_ikon, color: Theme.of(context).colorScheme.primary),
+        ),
+        title: Text(
+          tautan.label,
+          style: const TextStyle(fontWeight: FontWeight.w600),
+        ),
+        subtitle: const Text('Materi pendukung • dibuka di tab baru'),
+        trailing: const Icon(Icons.open_in_new),
+        onTap: () => _buka(context),
       ),
     );
   }

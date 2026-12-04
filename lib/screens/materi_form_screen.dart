@@ -4,6 +4,7 @@ import 'package:image_picker/image_picker.dart';
 import '../models/materi.dart';
 import '../services/gambar_service.dart';
 import '../services/kelola_service.dart';
+import '../utils/gdrive.dart';
 import '../utils/youtube.dart';
 import 'latihan_kelola_screen.dart';
 
@@ -27,6 +28,8 @@ class _MateriFormScreenState extends State<MateriFormScreen> {
       TextEditingController(text: widget.materi?.isi ?? '');
   late final TextEditingController _videoC =
       TextEditingController(text: widget.materi?.videoUrl ?? '');
+  late final TextEditingController _gdriveC =
+      TextEditingController(text: widget.materi?.gdriveUrl ?? '');
   bool _menyimpan = false;
 
   String? _gambarUrl; // gambar yang sudah tersimpan
@@ -48,6 +51,7 @@ class _MateriFormScreenState extends State<MateriFormScreen> {
     _ringkasanC.dispose();
     _isiC.dispose();
     _videoC.dispose();
+    _gdriveC.dispose();
     super.dispose();
   }
 
@@ -95,6 +99,8 @@ class _MateriFormScreenState extends State<MateriFormScreen> {
     final isi = _isiC.text.trim();
     final videoTeks = _videoC.text.trim();
     final String? video = videoTeks.isEmpty ? null : videoTeks;
+    final gdriveTeks = _gdriveC.text.trim();
+    final String? gdrive = gdriveTeks.isEmpty ? null : gdriveTeks;
 
     try {
       var url = _gambarUrl;
@@ -111,6 +117,7 @@ class _MateriFormScreenState extends State<MateriFormScreen> {
           isi,
           gambarUrl: url,
           videoUrl: video,
+          gdriveUrl: gdrive,
         );
       } else {
         await KelolaService.tambahMateri(
@@ -119,6 +126,7 @@ class _MateriFormScreenState extends State<MateriFormScreen> {
           isi,
           gambarUrl: url,
           videoUrl: video,
+          gdriveUrl: gdrive,
         );
       }
     } catch (_) {
@@ -257,6 +265,27 @@ class _MateriFormScreenState extends State<MateriFormScreen> {
                 if (t.isEmpty) return null;
                 return idYoutube(t) == null
                     ? 'Tautan harus dari YouTube dan diawali https://'
+                    : null;
+              },
+            ),
+            const SizedBox(height: 16),
+            TextFormField(
+              controller: _gdriveC,
+              keyboardType: TextInputType.url,
+              decoration: const InputDecoration(
+                labelText: 'Tautan Google Drive (opsional)',
+                hintText: 'https://drive.google.com/file/d/...',
+                helperText: 'Atur akses file ke "Siapa saja yang memiliki link" '
+                    'agar mahasiswa bisa membukanya.',
+                helperMaxLines: 2,
+                border: OutlineInputBorder(),
+              ),
+              validator: (v) {
+                final t = (v ?? '').trim();
+                if (t.isEmpty) return null;
+                return bacaGdrive(t) == null
+                    ? 'Tautan harus dari Google Drive atau Google Docs '
+                        '(diawali https://)'
                     : null;
               },
             ),

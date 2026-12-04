@@ -23,6 +23,7 @@ class KelolaService {
     String isi, {
     String? gambarUrl,
     String? videoUrl,
+    String? gdriveUrl,
   }) async {
     await _db.from('materi').insert({
       'kelas_id': _kelasId,
@@ -31,6 +32,7 @@ class KelolaService {
       'isi': isi,
       'gambar_url': gambarUrl,
       'video_url': videoUrl,
+      'gdrive_url': gdriveUrl,
     });
   }
 
@@ -41,14 +43,16 @@ class KelolaService {
     String isi, {
     String? gambarUrl,
     String? videoUrl,
+    String? gdriveUrl,
   }) async {
-    // gambar_url dan video_url selalu dikirim: null berarti dihapus.
+    // gambar_url, video_url, dan gdrive_url selalu dikirim: null berarti dihapus.
     await _db.from('materi').update({
       'judul': judul,
       'ringkasan': ringkasan,
       'isi': isi,
       'gambar_url': gambarUrl,
       'video_url': videoUrl,
+      'gdrive_url': gdriveUrl,
     }).eq('id', id);
   }
 
